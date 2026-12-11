@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>لوحة إدارة سوق مأرب</title>
+  <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body class="admin">
+  <header class="topbar">
+    <a href="/admin.html" class="brand">
+      <img src="/icons/icon.svg" alt="" width="36" height="36" />
+      <span>لوحة الإدارة</span>
+    </a>
+    <div class="top-actions">
+      <a href="/" class="btn btn-ghost btn-sm" target="_blank" rel="noopener">عرض الموقع</a>
+      <button id="logoutBtn" class="btn btn-ghost btn-sm" hidden>خروج</button>
+    </div>
+  </header>
+
+  <main id="root" class="container"></main>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+  <script src="/js/admin.js" defer></script>
+</body>
+</html>
