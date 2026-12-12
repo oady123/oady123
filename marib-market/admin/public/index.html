@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>لوحة إدارة سوق مأرب</title>
+  <link rel="icon" href="favicon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root { --primary:#1565C0; --primary-dark:#0B3D91; --action:#2E9E3E; --bg:#FFFFFF; --muted:#F3F5F8; --border:#E3E8EF; --text:#1B2430; --gray:#6B7785; --danger:#D93025; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family:'Cairo', system-ui, sans-serif; background:var(--muted); color:var(--text); }
+    header { background:var(--primary); color:#fff; padding:14px 20px; display:flex; justify-content:space-between; align-items:center; }
+    header h1 { font-size:18px; margin:0; }
+    main { max-width:960px; margin:24px auto; padding:0 16px; }
+    .card { background:var(--bg); border:1px solid var(--border); border-radius:16px; padding:20px; margin-bottom:16px; }
+    .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:12px; }
+    .stat b { display:block; font-size:26px; color:var(--primary-dark); }
+    .stat span { color:var(--gray); font-size:14px; }
+    input { width:100%; padding:12px; border:1px solid var(--border); border-radius:10px; font:inherit; margin:6px 0 12px; }
+    button { font:inherit; border:0; border-radius:10px; padding:10px 16px; cursor:pointer; color:#fff; background:var(--primary); }
+    button.ok { background:var(--action); }
+    button.no { background:var(--danger); }
+    button.ghost { background:transparent; color:var(--primary); border:1px solid var(--primary); }
+    table { width:100%; border-collapse:collapse; }
+    th, td { padding:10px; border-bottom:1px solid var(--border); text-align:right; font-size:14px; }
+    .msg { color:var(--danger); min-height:20px; font-size:14px; }
+    .hidden { display:none; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>لوحة إدارة سوق مأرب</h1>
+    <button id="logout" class="ghost hidden" style="color:#fff;border-color:#fff">تسجيل الخروج</button>
+  </header>
+
+  <main>
+    <section id="login" class="card" style="max-width:420px;margin:40px auto">
+      <h2 style="margin-top:0">تسجيل دخول المدير</h2>
+      <form id="loginForm">
+        <label>البريد الإلكتروني</label>
+        <input id="email" type="email" required autocomplete="username" />
+        <label>كلمة المرور</label>
+        <input id="password" type="password" required autocomplete="current-password" />
+        <button class="ok" type="submit" style="width:100%">دخول</button>
+        <p id="loginMsg" class="msg"></p>
+      </form>
+    </section>
+
+    <section id="dashboard" class="hidden">
+      <div class="card">
+        <h2 style="margin-top:0">الإحصائيات</h2>
+        <div class="stats">
+          <div class="stat"><b id="sUsers">–</b><span>المستخدمون</span></div>
+          <div class="stat"><b id="sShops">–</b><span>المحلات المعتمدة</span></div>
+          <div class="stat"><b id="sPending">–</b><span>بانتظار الموافقة</span></div>
+          <div class="stat"><b id="sProducts">–</b><span>المنتجات</span></div>
+          <div class="stat"><b id="sOrders">–</b><span>الطلبات</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <h2 style="margin-top:0">المحلات بانتظار الموافقة</h2>
+        <table>
+          <thead><tr><th>الاسم</th><th>القسم</th><th>الهاتف</th><th>إجراء</th></tr></thead>
+          <tbody id="pendingRows"><tr><td colspan="4">لا توجد محلات بانتظار الموافقة</td></tr></tbody>
+        </table>
+        <p id="dashMsg" class="msg"></p>
+      </div>
+    </section>
+  </main>
+
+  <script src="config.js"></script>
+  <script type="module">
+    import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+
+    const { supabaseUrl, supabaseAnonKey } = window.SOUQ_CONFIG;
+    const sb = createClient(supabaseUrl, supabaseAnonKey, { auth: { persistSession: true } });
+
+    const $ = (id) => document.getElementById(id);
+    const show = (id, on) => $(id).classList.toggle('hidden', !on);
+
+    async function isAdmin(userId) {
+      const { data, error } = await sb.from('profiles').select('role').eq('id', userId).single();
+      return !error && data?.role === 'admin';
+    }
+
+    async function refresh() {
+      const count = async (table, filter) => {
+        let q = sb.from(table).select('*', { count: 'exact', head: true });
+        if (filter) q = filter(q);
+        const { count: c, error } = await q;
+        return error ? '!' : c;
+      };
+      $('sUsers').textContent = await count('profiles');
+      $('sShops').textContent = await count('shops', (q) => q.eq('status', 'approved'));
+      $('sPending').textContent = await count('shops', (q) => q.eq('status', 'pending'));
+      $('sProducts').textContent = await count('products');
+      $('sOrders').textContent = await count('orders');
+
+      const { data, error } = await sb
+        .from('shops')
+        .select('id,name,phone,status,categories(name)')
+        .eq('status', 'pending')
+        .order('created_at', { ascending: true });
+      const tbody = $('pendingRows');
+      if (error) { $('dashMsg').textContent = 'تعذر تحميل المحلات: ' + error.message; return; }
+      if (!data.length) { tbody.innerHTML = '<tr><td colspan="4">لا توجد محلات بانتظار الموافقة</td></tr>'; return; }
+      tbody.innerHTML = '';
+      for (const s of data) {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td></td><td></td><td></td><td>
+          <button class="ok" data-act="approved">اعتماد ونشر</button>
+          <button class="no" data-act="rejected">رفض</button></td>`;
+        tr.children[0].textContent = s.name;
+        tr.children[1].textContent = s.categories?.name ?? '';
+        tr.children[2].textContent = s.phone;
+        tr.querySelectorAll('button').forEach((b) =>
+          b.addEventListener('click', async () => {
+            const { error: e } = await sb.from('shops').update({ status: b.dataset.act }).eq('id', s.id);
+            $('dashMsg').textContent = e ? 'فشل التحديث: ' + e.message : '';
+            if (!e) refresh();
+          }));
+        tbody.appendChild(tr);
+      }
+    }
+
+    async function enter(session) {
+      if (!session) { show('login', true); show('dashboard', false); show('logout', false); return; }
+      if (!(await isAdmin(session.user.id))) {
+        await sb.auth.signOut();
+        $('loginMsg').textContent = 'هذا الحساب لا يملك صلاحية المدير';
+        show('login', true); show('dashboard', false); show('logout', false);
+        return;
+      }
+      show('login', false); show('dashboard', true); show('logout', true);
+      refresh();
+    }
+
+    $('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      $('loginMsg').textContent = '';
+      const { data, error } = await sb.auth.signInWithPassword({ email: $('email').value, password: $('password').value });
+      if (error) { $('loginMsg').textContent = 'بيانات الدخول غير صحيحة'; return; }
+      enter(data.session);
+    });
+    $('logout').addEventListener('click', () => sb.auth.signOut().then(() => enter(null)));
+
+    sb.auth.getSession().then(({ data }) => enter(data.session));
+  </script>
+</body>
+</html>
