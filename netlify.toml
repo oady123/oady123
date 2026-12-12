@@ -1,0 +1,5 @@
+# إعدادات نشر لوحة الإدارة على Netlify (تُقرأ من جذر المستودع)
+[build]
+  base = "marib-market/admin"
+  publish = "public"
+  command = ""
